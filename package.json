@@ -1,0 +1,21 @@
+{
+  "name": "kolbo-orhaner",
+  "version": "1.1.0",
+  "description": "Kolbo Or HaNer: community produce pre-orders for fixed pickup days (Node.js + SQLite)",
+  "private": true,
+  "type": "module",
+  "main": "src/backend/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/backend/server.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch-path=src/backend --watch-path=src/shared src/backend/server.js",
+    "create-admin": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/create-admin.js",
+    "seed:demo": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/seed-demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

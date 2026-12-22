@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t kolbo:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name kolbo -p 3000:3000 -e COOKIE_SECURE=false kolbo:ci
+          for i in $(seq 1 20); do curl -fsS http://localhost:3000/healthz && exit 0; sleep 1; done
+          docker logs kolbo; exit 1
