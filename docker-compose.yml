@@ -1,0 +1,20 @@
+# Runs the app with its database on a named volume.
+#   docker compose up -d --build
+#   docker compose exec app node --disable-warning=ExperimentalWarning scripts/create-admin.js <email> <password> "<name>"
+# Put HTTPS in front of it (Caddy, nginx, Cloudflare Tunnel...). Settings come from .env (see .env.example).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+    volumes:
+      - kolbo-data:/data
+
+volumes:
+  kolbo-data:
