@@ -11,7 +11,6 @@ export const DEFAULT_SETTINGS = {
 };
 
 const SEED_FLAGS = {
-  p1: { featured: true }, p10: { featured: true }, p17: { featured: true }, p22: { featured: true },
   p2: { sale: 5.5, promo: 'מבצע השבוע' }, p12: { sale: 7.9, promo: 'מבצע השבוע' }, p13: { sale: 4.9, promo: 'מבצע השבוע' }
 };
 
@@ -27,8 +26,10 @@ export const SEED_PRODUCTS = [
   ['נענע', 'עלים ותבלינים', 'unit', 4.5, 'צרור', '#43a047'], ['חסה', 'עלים ותבלינים', 'unit', 5.9, 'ראש', '#8bc34a']
 ].map(([name, cat, unit, price, note, color], i) => ({
   id: 'p' + (i + 1), name, cat, unit, price, note, color, icon: '', photo: '',
-  sale: '', promo: '', featured: false, active: true, ...(SEED_FLAGS['p' + (i + 1)] || {})
+  sale: '', promo: '', active: true, ...(SEED_FLAGS['p' + (i + 1)] || {})
 }));
+
+export const SEED_PICKS = [{ id: 'pk-default', title: 'המומלצים שלנו', products: ['p1', 'p10', 'p17', 'p22'] }];
 
 export const SEED_BUDGETS = [
   ['1003', 'משפחת אברהם'], ['1009', 'משפחת פרץ'], ['1042', 'משפחת לוי'], ['1077', 'משפחת ביטון'],

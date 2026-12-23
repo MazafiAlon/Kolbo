@@ -1,0 +1,16 @@
+# Continuous backup of the SQLite database to S3-compatible storage (Cloudflare R2, Backblaze B2, AWS S3).
+# Used only when LITESTREAM_BUCKET is set (see deploy/kolbo-entrypoint.sh).
+# Credentials: LITESTREAM_ACCESS_KEY_ID and LITESTREAM_SECRET_ACCESS_KEY.
+# Litestream fills in ${VARS} from the environment.
+dbs:
+  - path: ${DB_PATH}
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: ${LITESTREAM_PATH}
+        endpoint: ${LITESTREAM_ENDPOINT}
+        region: ${LITESTREAM_REGION}
+        force-path-style: true
+        # A full snapshot every day, and point-in-time restore for the last 30 days.
+        snapshot-interval: 24h
+        retention: 720h

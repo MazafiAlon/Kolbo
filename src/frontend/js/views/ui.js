@@ -28,5 +28,5 @@ export const ART = {
 export const art = k => `<svg viewBox="0 0 64 64" aria-hidden="true">${ART[k] || (ICONS[k] ? ICONS[k][1] : '')}</svg>`;
 export const catIcon = c => { const p = S.products.find(x => x.cat === c && (x.icon || ICON_BY_NAME[x.name])); return p ? (p.icon || ICON_BY_NAME[p.name]) : 'all'; };
 export const CAT_ICON = {'ירקות':'carrot','פירות':'apple','עלים ותבלינים':'parsley'};
-export const catTitle = c => c === 'all' ? 'כל המוצרים' : c === 'sale' ? 'מבצעי השבוע' : c === 'top' ? 'המומלצים שלנו' : c;
+export const catTitle = c => c === 'all' ? 'כל המוצרים' : c === 'sale' ? 'מבצעי השבוע' : c;
 export const waNum = ph => { const d = String(ph).replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };

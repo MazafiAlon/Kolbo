@@ -4,19 +4,32 @@ import { store } from './api.js';
 import { ERR, S, cartLines, parseBudgets, prodById, saveCart, toast } from './state.js';
 import { eff } from './views/ui.js';
 import { render } from './views/layout.js';
-import { budgetRows, exportRows, pickData, userRows } from './views/admin.js';
+import { budgetRows, exportRows, pickData, reportDetailRows, reportRows, userRows } from './views/admin.js';
+
+const toTSV = rows => rows.map(r => r.map(c => String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+function downloadCSV(rows, filename){
+  const csv = '\ufeff' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'})); a.download = filename; document.body.append(a); a.click(); a.remove(); } catch {}
+  toast('אם ההורדה לא התחילה, השתמשו בהעתקה');
+}
 
 /* ===== פעולות ===== */
 export async function reload(){
-  const [p, s] = await Promise.all([store.products(), store.settings()]);
-  S.products = p; S.settings = s;
+  const [p, s, k] = await Promise.all([store.products(), store.settings(), store.picks()]);
+  S.products = p; S.settings = s; S.picks = k;
   S.orders = S.admin ? await store.allOrders() : await store.myOrders(S.user.uid);
   S.budgets = S.admin ? await store.budgets() : [];
   if (S.admin) [S.users, S.adminIds] = await Promise.all([store.users(), store.admins()]);
 }
 export function syncEdit(){
   const v = id => $(id)?.value;
-  if ($('#e-name')) Object.assign(S.edit, {name:v('#e-name').trim(), cat:v('#e-cat').trim(), unit:v('#e-unit'), price:v('#e-price') === '' ? '' : parseFloat(v('#e-price')), note:v('#e-note').trim(), color:v('#e-color'), icon:v('#e-icon'), sale:v('#e-sale') === '' ? '' : parseFloat(v('#e-sale')), promo:v('#e-promo').trim(), featured:$('#e-feat').checked});
+  if ($('#e-name')) Object.assign(S.edit, {name:v('#e-name').trim(), cat:v('#e-cat').trim(), unit:v('#e-unit'), price:v('#e-price') === '' ? '' : parseFloat(v('#e-price')), note:v('#e-note').trim(), color:v('#e-color'), icon:v('#e-icon'), sale:v('#e-sale') === '' ? '' : parseFloat(v('#e-sale')), promo:v('#e-promo').trim()});
+  return S.edit;
+}
+export function syncPick(){
+  if (!$('#k-title')) return S.edit;
+  Object.assign(S.edit, {title:$('#k-title').value.trim(), starts:$('#k-from').value, ends:$('#k-to').value,
+    products:[...document.querySelectorAll('#pickForm [data-pid]:checked')].map(i => i.dataset.pid)});
   return S.edit;
 }
 export async function copy(text, ok){ try { await navigator.clipboard.writeText(text); toast(ok); } catch { toast('ההעתקה נחסמה בדפדפן הזה', true); } }
@@ -45,6 +58,9 @@ export const A = {
     S.cart = {}; saveCart(); S.sheet = null; S.shopTab = 'orders';
     await reload(); render(); scrollTo(0, 0); toast('ההזמנה נשלחה לכלבו');
   },
+  askEmptyCart: () => { S.confirm = 'emptyCart'; render(); },
+  keepCart: () => { S.confirm = null; render(); },
+  emptyCart: () => { S.cart = {}; saveCart(); S.confirm = null; render(); toast('הסל רוקן'); },
   reorder: id => { const o = S.orders.find(x => x.id === id); let miss = 0;
     o.items.forEach(i => prodById(i.pid)?.active !== false && prodById(i.pid) ? S.cart[i.pid] = i.qty : miss++);
     saveCart(); S.shopTab = 'cat'; S.sheet = 'cart'; render(); if (miss) toast(`${miss} מוצרים כבר לא זמינים`, true); },
@@ -54,12 +70,15 @@ export const A = {
   aStatus: v => { S.aStatus = v; render(); },
   async refresh(){ await reload(); render(); toast('הנתונים עודכנו'); },
   export: () => { S.sheet = 'export'; render(); },
-  downloadCSV(){
-    const csv = '\ufeff' + exportRows().map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'})); a.download = `orders-${S.aDate}.csv`; document.body.append(a); a.click(); a.remove(); } catch {}
-    toast('אם ההורדה לא התחילה, השתמשו בהעתקה');
-  },
-  copyTSV: () => copy(exportRows().map(r => r.map(c => String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n'), 'הועתק. הדביקו בגיליון אקסל ריק'),
+  downloadCSV: () => downloadCSV(exportRows(), `orders-${S.aDate}.csv`),
+  copyTSV: () => copy(toTSV(exportRows()), 'הועתק. הדביקו בגיליון אקסל ריק'),
+  rRange: v => { [S.rFrom, S.rTo] = v.split('|'); S.rOpen = null; render(); },
+  rOnlyDone: v => { S.rOnlyDone = v === '1'; S.rOpen = null; render(); },
+  rOpen: v => { S.rOpen = S.rOpen === v ? null : v; render(); },
+  rExport: () => { S.sheet = 'rexport'; render(); },
+  rDownload: v => v === 'detail' ? downloadCSV(reportDetailRows(), `budgets-detail-${S.rFrom}_${S.rTo}.csv`)
+    : downloadCSV(reportRows(), `budgets-${S.rFrom}_${S.rTo}.csv`),
+  rCopy: () => copy(toTSV(reportRows()), 'הסיכום הועתק. הדביקו בגיליון אקסל ריק'),
   copyPick: () => copy(`רשימת ליקוט ל${dLabel(S.aDate)}\n` + pickData().map(r => `${r.name}: ${fmtQty(r.qty, r.unit, r.note)}`).join('\n'), 'הרשימה הועתקה'),
   editProd: id => { S.edit = id ? {...prodById(id)} : {name:'', cat:'ירקות', unit:'kg', price:'', note:'', color:'#4f8a3a', active:true}; S.sheet = 'prod'; S.confirm = null; render(); },
   rmPhoto: () => { syncEdit(); S.edit.photo = ''; render(); },
@@ -76,6 +95,10 @@ export const A = {
   async toggleProd(id){ const p = prodById(id); await store.saveProduct({...p, active:p.active === false}); await reload(); render(); },
   askDel: () => { S.confirm = 'del'; render(); },
   async delProd(){ await store.deleteProduct(S.edit.id); S.sheet = null; S.edit = null; S.confirm = null; await reload(); render(); toast('המוצר נמחק'); },
+  editPick: id => { const g = S.picks.find(x => x.id === id); S.edit = g ? {...g, products:[...g.products]} : {title:'', starts:'', ends:'', products:[]}; S.sheet = 'pick'; S.confirm = null; render(); },
+  dupPick: id => { const g = S.picks.find(x => x.id === id); S.edit = {title:g.title, starts:'', ends:'', products:[...g.products]}; S.sheet = 'pick'; S.confirm = null; render(); toast('עותק חדש: בחרו תאריכים ושמרו'); },
+  askDelPick: () => { syncPick(); S.confirm = 'delpick'; render(); },
+  async delPick(){ await store.deletePick(S.edit.id); S.sheet = null; S.edit = null; S.confirm = null; await reload(); render(); toast('הקבוצה נמחקה'); },
   async seedProducts(){ await store.seedProducts(); await reload(); render(); toast('נטענו מוצרים לדוגמה'); },
   async importBudgets(_, b){
     const {ok, skipped} = parseBudgets($('#b-paste').value);
@@ -119,6 +142,13 @@ export const FORMS = {
     if (!name || !cat || !(price >= 0)) { $('#prodErr').textContent = 'צריך למלא שם, קטגוריה ומחיר'; return; }
     const p = {...syncEdit(), name, cat, price};
     await store.saveProduct(p); S.sheet = null; S.edit = null; await reload(); render(); toast('המוצר נשמר');
+  },
+  async pickForm(){
+    const g = syncPick(), err = $('#pickErr');
+    if (!g.title) { err.textContent = 'צריך כותרת לקבוצה'; return; }
+    if (g.starts && g.ends && g.starts > g.ends) { err.textContent = 'תאריך הסיום לפני תאריך ההתחלה'; return; }
+    if (!g.products.length) { err.textContent = 'צריך לבחור לפחות מוצר אחד'; return; }
+    await store.savePick(g); S.sheet = null; S.edit = null; await reload(); render(); toast('הקבוצה נשמרה');
   },
   async pwForm(){
     const cur = $('#pw-cur').value, next = $('#pw-new').value;

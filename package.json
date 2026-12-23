@@ -12,6 +12,7 @@
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/backend/server.js",
     "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch-path=src/backend --watch-path=src/shared src/backend/server.js",
     "create-admin": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/create-admin.js",
+    "import-budgets": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/import-budgets.js",
     "seed:demo": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/seed-demo.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
   },

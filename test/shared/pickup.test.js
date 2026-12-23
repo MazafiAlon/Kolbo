@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPickupDates, cutoffOf, dkey } from '../../src/shared/pickup.js';
 import { isSale, effectivePrice } from '../../src/shared/pricing.js';
+import { activePicks, pickState } from '../../src/shared/picks.js';
 
 const settings = { pickupDays: [2, 5], cutoffHour: 20 }; // Tuesday and Friday, closes 20:00 the day before
 
@@ -25,4 +26,14 @@ test('sale price applies only when lower than the regular price', () => {
   assert.equal(effectivePrice({ price: 10, sale: '' }), 10);
   assert.equal(effectivePrice({ price: 10, sale: 12 }), 10);
   assert.equal(isSale({ price: 10, sale: 0 }), false);
+});
+
+test('recommendation groups are shown between their dates, both days included', () => {
+  const g = (starts, ends) => ({ starts, ends });
+  assert.equal(pickState(g('', ''), '2027-01-10'), 'active');
+  assert.equal(pickState(g('2027-01-10', '2027-01-12'), '2027-01-10'), 'active');
+  assert.equal(pickState(g('2027-01-10', '2027-01-12'), '2027-01-12'), 'active');
+  assert.equal(pickState(g('2027-01-10', ''), '2027-01-09'), 'upcoming');
+  assert.equal(pickState(g('', '2027-01-12'), '2027-01-13'), 'ended');
+  assert.deepEqual(activePicks([{ id: 1, ...g('', '') }, { id: 2, ...g('2030-01-01', '') }], '2027-01-10').map(x => x.id), [1]);
 });

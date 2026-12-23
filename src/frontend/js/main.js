@@ -6,6 +6,8 @@ import { render } from './views/layout.js';
 import { catTiles, sfBody } from './views/shop.js';
 import { budgetRows, orderCards, userRows } from './views/admin.js';
 import { A, FORMS, reload, syncEdit } from './actions.js';
+import { readXlsx } from '/shared/xlsx.js';
+import { budgetsFromWorkbook } from '/shared/budgets.js';
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -32,6 +34,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   if (e.target.id === 'a-date') { S.aDate = e.target.value; render(); }
+  if (e.target.dataset.pid) $('#k-count').textContent = `(${document.querySelectorAll('#pickForm [data-pid]:checked').length})`;
+  if ((e.target.id === 'r-from' || e.target.id === 'r-to') && e.target.value) {
+    S[e.target.id === 'r-from' ? 'rFrom' : 'rTo'] = e.target.value;
+    if (S.rFrom > S.rTo) [S.rFrom, S.rTo] = [S.rTo, S.rFrom];
+    S.rOpen = null; render();
+  }
   if (e.target.dataset.price) {
     const p = prodById(e.target.dataset.price), v = parseFloat(e.target.value);
     if (!(v >= 0)) { e.target.value = p.price; return toast('מחיר לא תקין', true); }
@@ -44,7 +52,16 @@ document.addEventListener('change', async e => {
     try { syncEdit(); S.edit.photo = await toPhoto(e.target.files[0]); render(); } catch { toast('לא הצלחנו לקרוא את התמונה', true); }
   }
   if (e.target.id === 'b-file' && e.target.files[0]) {
-    const buf = await e.target.files[0].arrayBuffer();
+    const buf = new Uint8Array(await e.target.files[0].arrayBuffer());
+    if (buf[0] === 0x50 && buf[1] === 0x4b) { // "PK": an Excel .xlsx file, read here in the browser
+      try {
+        const {list, skipped, duplicates, sheet} = budgetsFromWorkbook(await readXlsx(buf));
+        if (!list.length) return toast('לא נמצאו מספרי תקציב בקובץ', true);
+        $('#b-paste').value = list.map(b => `${b.num}\t${b.label}`).join('\n');
+        toast(`נמצאו ${list.length} מספרים בגיליון "${sheet}"${duplicates ? `, ${duplicates} כפולים אוחדו` : ''}${skipped ? `, ${skipped} שורות דולגו` : ''}. בדקו ולחצו ייבוא`);
+      } catch { toast('לא הצלחנו לקרוא את קובץ האקסל', true); }
+      return;
+    }
     let text; try { text = new TextDecoder('utf-8', {fatal:true}).decode(buf); } catch { text = new TextDecoder('windows-1255').decode(buf); }
     $('#b-paste').value = text.replace(/^\ufeff/, ''); toast('הקובץ נטען. בדקו ולחצו ייבוא');
   }
@@ -58,7 +75,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) A
     S.user = u; S.profile = null; S.admin = false; S.sheet = u && S.afterAuth ? S.afterAuth : null; S.afterAuth = null;
     try {
       if (u) { [S.profile, S.admin] = await Promise.all([store.getProfile(u.uid), store.isAdmin(u.uid)]); S.profile ||= S.pending; await reload(); }
-      else { S.products = await store.products(); S.orders = []; S.budgets = []; S.users = []; }
+      else { [S.products, S.picks] = await Promise.all([store.products(), store.picks()]); S.orders = []; S.budgets = []; S.users = []; }
     } catch (e) { toast(errMsg(e), true); }
     S.ready = true; render();
   });

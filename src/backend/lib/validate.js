@@ -1,6 +1,7 @@
 import { badRequest } from './http-error.js';
+import { isDateKey } from '../../shared/pickup.js';
 
-export const BUDGET_RE = /^[\w-]{1,30}$/;
+export { BUDGET_RE } from '../../shared/budgets.js';
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ICON_RE = /^[a-z]{0,20}$/;
 const COLOR_RE = /^(#[0-9a-fA-F]{6})?$/;
@@ -40,7 +41,6 @@ export function product(b) {
     photo: typeof b.photo === 'string' ? b.photo : '',
     sale: b.sale === '' || b.sale == null ? '' : num(b.sale, 'sale'),
     promo: str(b.promo, 30, 'promo'),
-    featured: !!b.featured,
     active: b.active !== false
   };
   if (!p.unit) throw badRequest('validation', 'unit: must be kg or unit');
@@ -48,6 +48,27 @@ export function product(b) {
   if (!ICON_RE.test(p.icon)) throw badRequest('validation', 'icon: invalid');
   if (p.photo && (!PHOTO_RE.test(p.photo) || p.photo.length > MAX_PHOTO)) throw badRequest('validation', 'photo: invalid or too large');
   return p;
+}
+
+/** A recommendation group. `productExists(id)` checks each product id. */
+export function pick(b, productExists) {
+  const ids = Array.isArray(b.products) ? [...new Set(b.products.map(String))] : null;
+  if (!ids || ids.length > 200) throw badRequest('validation', 'products: must be a list');
+  if (!ids.every(productExists)) throw badRequest('validation', 'products: unknown product');
+  const date = (v, field) => {
+    if (v === '' || v == null) return '';
+    if (!isDateKey(v) || Number.isNaN(Date.parse(v))) throw badRequest('validation', `${field}: invalid date`);
+    return v;
+  };
+  const g = {
+    title: str(b.title, 40, 'title', { required: true }),
+    products: ids,
+    starts: date(b.starts, 'starts'),
+    ends: date(b.ends, 'ends'),
+    sort: Number.isInteger(b.sort) ? b.sort : 0
+  };
+  if (g.starts && g.ends && g.starts > g.ends) throw badRequest('validation', 'ends: before starts');
+  return g;
 }
 
 export function settings(b) {

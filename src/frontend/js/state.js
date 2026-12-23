@@ -1,9 +1,12 @@
 import { BASE_CATS, DEFAULT_SETTINGS } from './config.js';
 import { eff } from './views/ui.js';
+import { budgetsFromText } from '/shared/budgets.js';
+import { activePicks } from '/shared/picks.js';
+import { dkey } from '/shared/pickup.js';
 
 /* ===== מצב האפליקציה ===== */
 export const S = {ready:false, user:null, profile:null, admin:false, mode:'admin', products:[], orders:[], settings:DEFAULT_SETTINGS,
-  users:[], adminIds:[], uq:'', budgets:[], bq:'', pending:null, afterAuth:null, cart:{}, authMode:'in', shopTab:'cat', adminTab:'orders', cat:'all', q:'', aDate:null, aStatus:'all', aq:'', sheet:null, edit:null, confirm:null};
+  picks:[], users:[], adminIds:[], uq:'', budgets:[], bq:'', pending:null, afterAuth:null, cart:{}, authMode:'in', shopTab:'cat', adminTab:'orders', cat:'all', q:'', aDate:null, aStatus:'all', aq:'', sheet:null, edit:null, confirm:null, rFrom:null, rTo:null, rOnlyDone:false, rOpen:null};
 try { S.cart = JSON.parse(localStorage.getItem('tz_cart') || '{}'); } catch {}
 export const saveCart = () => { try { localStorage.setItem('tz_cart', JSON.stringify(S.cart)); } catch {} };
 
@@ -17,6 +20,10 @@ export const ERR = {'auth/invalid-credential':'אימייל או סיסמה שג
   'not-found':'הפריט לא נמצא. אולי נמחק','server-error':'תקלה בשרת. נסו שוב'};
 export const errMsg = e => ERR[e?.code] || e?.message || 'משהו השתבש';
 
+/** Recommendation groups shown in the shop today, each with its visible products (empty groups left out). */
+export const shownPicks = () => activePicks(S.picks, dkey(new Date()))
+  .map(g => ({...g, items:g.products.map(prodById).filter(p => p && p.active !== false)})).filter(g => g.items.length);
+export const isPicked = p => shownPicks().some(g => g.products.includes(p.id));
 export const cats = () => [...new Set([...BASE_CATS, ...S.products.map(p => p.cat).filter(Boolean)])];
 export const prodById = id => S.products.find(p => p.id === id);
 export const cartLines = () => Object.entries(S.cart).map(([id, q]) => ({p:prodById(id), q})).filter(l => l.p && l.p.active !== false && l.q > 0);
@@ -24,13 +31,6 @@ export const cartEst = () => cartLines().reduce((s, l) => s + l.q * eff(l.p), 0)
 export const isMgrView = () => S.admin && S.mode === 'admin';
 export const budgetOk = n => S.budgets.some(b => b.num === String(n) && b.active !== false);
 export function parseBudgets(text){
-  const ok = [], seen = new Set(); let skipped = 0;
-  text.split(/\r?\n/).forEach(line => {
-    if (!line.trim()) return;
-    const cells = line.split(/\t|,|;/).map(c => c.replace(/^\s*"|"\s*$/g, '').trim());
-    const num = cells[0];
-    if (!/^[\w-]{1,30}$/.test(num) || seen.has(num)) { skipped++; return; }
-    seen.add(num); ok.push({num, label:cells.slice(1).filter(Boolean).join(' ')});
-  });
-  return {ok, skipped};
+  const {list, skipped} = budgetsFromText(text);
+  return {ok:list, skipped};
 }

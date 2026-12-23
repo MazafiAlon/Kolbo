@@ -182,6 +182,13 @@ h2.sec::before{content:"";width:12px;height:12px;border-radius:50%;background:va
 details summary{cursor:pointer;min-height:28px}
 label.chk{display:flex;align-items:center;gap:8px;font-weight:400}.chk input{width:20px;min-height:20px;accent-color:var(--g)}
 tr.off td{opacity:.5}td .btn{min-height:38px}
+/* סיכום לפי מספר תקציב */
+.stat.warn{background:var(--acc2)}.stat.warn b{color:var(--acc)}
+.chips .sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
+table.report tr.rrow{cursor:pointer}table.report tr.rrow:hover td,table.report tr.rrow.open td{background:var(--g2)}
+table.report tr.rdet td{background:var(--bg);font-size:14px;line-height:1.9;padding-top:6px}
+table.report tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
+table.report td:nth-child(n+3),table.report th:nth-child(n+3){white-space:nowrap}
 
 /* חנות: פס הודעות, כותרת, קטגוריות */
 .shead{background:var(--card);position:sticky;top:0;z-index:8;box-shadow:0 2px 14px rgba(20,48,77,.07)}
@@ -251,3 +258,19 @@ tr.off td{opacity:.5}td .btn{min-height:38px}
 .sfoot-b{border-top:1px solid #1c5d9622;text-align:center;font-size:13px;padding:14px 16px;color:var(--mut)}
 
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+/* המומלצים: קבוצות עם תאריכים */
+.card.picks{margin-bottom:18px}.card.picks .sec-h{margin-top:0}
+.pklist{display:grid;gap:8px}
+.pkrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--bg)}
+.pkrow.ended{opacity:.6}
+.pk-st{font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pk-st.on{background:var(--g2);color:var(--gd)}.pk-st.soon{background:var(--sun2);color:#7a5600}.pk-st.past{background:var(--line);color:var(--mut)}
+.pkpick{display:grid;gap:10px;max-height:44vh;overflow:auto;padding:2px}
+.pkpick fieldset{border:1px solid var(--line);border-radius:14px;padding:6px 12px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:2px 12px}
+.pkpick legend{font-weight:700;padding:0 6px}
+@media (max-width:560px){.pkrow{grid-template-columns:1fr 1fr}.pkrow>div{grid-column:1/-1}}
+/* ריקון הסל */
+.cart-clear{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:6px}
+.cart-clear .mut{flex:1 1 auto}
+.btn.ghost{background:transparent;box-shadow:none;border:1.5px solid var(--line);color:var(--mut);min-height:38px;padding:0 14px;font-size:14px}
+.btn.ghost:hover{border-color:var(--acc);color:var(--acc)}

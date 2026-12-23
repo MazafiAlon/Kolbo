@@ -3,6 +3,8 @@ import { Router } from 'express';
 import { notFound } from '../lib/http-error.js';
 import * as valid from '../lib/validate.js';
 import { requireAdmin } from '../middleware/session.js';
+import { activePicks } from '../../shared/picks.js';
+import { dkey } from '../../shared/pickup.js';
 
 export function settingsRoutes({ db }) {
   const r = Router();
@@ -41,6 +43,35 @@ export function productRoutes({ db }) {
   r.post('/seed', requireAdmin, (_req, res) => {
     db.seedProducts();
     res.json(db.products());
+  });
+
+  return r;
+}
+
+// Recommendation groups ("המומלצים"). Customers and guests get only the groups shown today; admins get all of them.
+export function pickRoutes({ db }) {
+  const r = Router();
+  const valid_ = b => valid.pick(b, id => !!db.product(id));
+
+  r.get('/', (req, res) => {
+    const all = db.picks();
+    res.json(req.user?.admin ? all : activePicks(all, dkey(new Date())));
+  });
+
+  r.post('/', requireAdmin, (req, res) => {
+    const id = db.savePick(valid_(req.body));
+    res.status(201).json(db.pick(id));
+  });
+
+  r.put('/:id', requireAdmin, (req, res) => {
+    if (!db.pick(req.params.id)) throw notFound();
+    db.savePick({ ...valid_(req.body), id: req.params.id });
+    res.json(db.pick(req.params.id));
+  });
+
+  r.delete('/:id', requireAdmin, (req, res) => {
+    db.deletePick(req.params.id);
+    res.json({ ok: true });
   });
 
   return r;

@@ -1,7 +1,7 @@
 // Schema migrations. The database's PRAGMA user_version records how many have been applied.
 // To change the schema, APPEND a new entry. Never edit one that has shipped.
 
-const MIGRATIONS = [
+export const MIGRATIONS = [
   // 1: initial schema
   `
 CREATE TABLE IF NOT EXISTS users (
@@ -63,6 +63,24 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+`,
+  // 2: recommendation groups ("המומלצים") with optional dates, replacing the per-product "featured" flag.
+  //    Products that were featured become one open-ended group, so the shop looks the same after the upgrade.
+  `
+CREATE TABLE picks (
+  id         TEXT PRIMARY KEY,
+  title      TEXT NOT NULL,
+  products   TEXT NOT NULL DEFAULT '[]',  -- JSON array of product ids, in display order
+  starts     TEXT,                        -- first day shown, YYYY-MM-DD (Israel time). NULL: no start date
+  ends       TEXT,                        -- last day shown, inclusive. NULL: no end date
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+INSERT INTO picks (id, title, products, starts, ends, sort, created_at)
+  SELECT 'pk-default', 'המומלצים שלנו', ids, NULL, NULL, 0, CAST(unixepoch('subsec') * 1000 AS INTEGER)
+  FROM (SELECT json_group_array(id) AS ids, count(*) AS n FROM (SELECT id FROM products WHERE featured = 1 ORDER BY id))
+  WHERE n > 0;
+ALTER TABLE products DROP COLUMN featured;
 `
 ];
 

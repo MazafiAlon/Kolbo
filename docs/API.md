@@ -24,10 +24,14 @@ Access: **public** = anyone · **user** = signed in · **admin** = signed-in man
 | GET | `/api/settings` | public | store name, pickup days/hours, cutoff hour, contact |
 | PUT | `/api/settings` | admin | full settings object |
 | GET | `/api/products` | public | active products only. Admins get all |
-| POST | `/api/products` | admin | `{name, cat, unit:'kg'\|'unit', price, note?, color?, icon?, photo?, sale?, promo?, featured?, active?}` |
+| POST | `/api/products` | admin | `{name, cat, unit:'kg'\|'unit', price, note?, color?, icon?, photo?, sale?, promo?, active?}` |
 | PUT | `/api/products/:id` | admin | same body |
-| DELETE | `/api/products/:id` | admin | |
-| POST | `/api/products/seed` | admin | load / restore the 22 sample products |
+| DELETE | `/api/products/:id` | admin | also removes the product from recommendation groups |
+| POST | `/api/products/seed` | admin | load / restore the 22 sample products (and the sample recommendation group, if there are none) |
+| GET | `/api/picks` | public | recommendation groups ("המומלצים") shown today. Admins get all of them, including planned and ended ones |
+| POST | `/api/picks` | admin | `{title, products:[productId…], starts?:'YYYY-MM-DD', ends?:'YYYY-MM-DD', sort?}`. Both dates inclusive, Israel time; empty means open-ended |
+| PUT | `/api/picks/:id` | admin | same body |
+| DELETE | `/api/picks/:id` | admin | |
 
 ## Orders
 

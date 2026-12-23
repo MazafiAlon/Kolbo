@@ -7,7 +7,7 @@ import { requestLogger } from './middleware/logger.js';
 import { apiNotFound, apiErrors } from './middleware/errors.js';
 import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
-import { settingsRoutes, productRoutes } from './routes/catalog.js';
+import { settingsRoutes, productRoutes, pickRoutes } from './routes/catalog.js';
 import budgetRoutes from './routes/budgets.js';
 import orderRoutes from './routes/orders.js';
 import { userRoutes, adminRoutes } from './routes/users.js';
@@ -48,6 +48,7 @@ export function createApp({ db, config = {} }) {
   api.use('/me', meRoutes(deps));
   api.use('/settings', settingsRoutes(deps));
   api.use('/products', productRoutes(deps));
+  api.use('/picks', pickRoutes(deps));
   api.use('/budgets', budgetRoutes(deps));
   api.use('/orders', orderRoutes(deps));
   api.use('/users', userRoutes(deps));

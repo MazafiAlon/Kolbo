@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../../src/backend/db/index.js';
 import { createApp } from '../../src/backend/app.js';
 import { hashPassword } from '../../src/backend/lib/passwords.js';
-import { openPickupDates } from '../../src/shared/pickup.js';
+import { dkey, openPickupDates } from '../../src/shared/pickup.js';
 import { SEED_BUDGETS } from '../../src/backend/db/seed-data.js';
 
 let server, base, db;
@@ -144,6 +144,40 @@ test('admin manages orders, products, budgets and roles', async () => {
   assert.equal((await c.get('/me')).body.admin, true);
   await adm.del('/admins/' + me.user.uid);
   assert.equal((await c.get('/me')).body.admin, false);
+});
+
+test('recommendation groups: shown to customers only between their dates', async () => {
+  const adm = client(); await adm.post('/auth/login', { email: 'boss@test.local', password: 'admin123' });
+  const guest = client();
+  const today = dkey(new Date()), day = n => { const d = new Date(); d.setDate(d.getDate() + n); return dkey(d); };
+
+  // the sample catalog comes with one open-ended group
+  assert.deepEqual((await guest.get('/picks')).body.map(g => [g.title, g.products]), [['המומלצים שלנו', ['p1', 'p10', 'p17', 'p22']]]);
+
+  const later = (await adm.post('/picks', { title: 'פירות החורף', products: ['p13', 'p14'], starts: day(3), ends: day(10) })).body;
+  const now = (await adm.post('/picks', { title: 'לשבת', products: ['p2', 'p2', 'p19'], starts: today, ends: today })).body;
+  assert.deepEqual(now.products, ['p2', 'p19']); // duplicates dropped
+  const shown = (await guest.get('/picks')).body.map(g => g.title);
+  assert.ok(shown.includes('לשבת') && !shown.includes('פירות החורף'));
+  assert.equal((await adm.get('/picks')).body.length, 3); // admins see planned groups too
+
+  // move it to today: it shows up without any other change
+  await adm.put('/picks/' + later.id, { ...later, starts: '', ends: today });
+  assert.ok((await guest.get('/picks')).body.some(g => g.id === later.id));
+
+  assert.equal((await adm.post('/picks', { title: 'x', products: ['nope'] })).status, 400);
+  assert.equal((await adm.post('/picks', { title: 'x', products: [], starts: day(2), ends: day(1) })).status, 400);
+  assert.equal((await adm.post('/picks', { title: '', products: [] })).status, 400);
+  assert.equal((await guest.post('/picks', { title: 'x', products: [] })).status, 401);
+
+  // deleting a product takes it out of its groups
+  const tmp = (await adm.post('/products', { name: 'זמני', cat: 'ירקות', unit: 'unit', price: 1 })).body;
+  await adm.put('/picks/' + now.id, { ...now, products: [...now.products, tmp.id] });
+  await adm.del('/products/' + tmp.id);
+  assert.deepEqual((await adm.get('/picks')).body.find(g => g.id === now.id).products, ['p2', 'p19']);
+
+  await adm.del('/picks/' + now.id); await adm.del('/picks/' + later.id);
+  assert.equal((await adm.get('/picks')).body.length, 1);
 });
 
 test('password reset by admin, then change by the user', async () => {

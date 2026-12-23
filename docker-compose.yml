@@ -1,6 +1,6 @@
 # Runs the app with its database on a named volume.
 #   docker compose up -d --build
-#   docker compose exec app node --disable-warning=ExperimentalWarning scripts/create-admin.js <email> <password> "<name>"
+#   docker compose exec app create-admin <email> <password> "<name>"
 # Put HTTPS in front of it (Caddy, nginx, Cloudflare Tunnel...). Settings come from .env (see .env.example).
 services:
   app:

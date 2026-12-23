@@ -1,7 +1,7 @@
 import { DAYS, FLOW, HERO_IMG, STATUS, esc, money } from '../config.js';
 import { HERO_SET, ICONS, pic } from '../icons.js';
 import { cutoffOf, dLabel, fmtQty, pickupDates, shortId } from '../dates.js';
-import { S, cartEst, cartLines, cats } from '../state.js';
+import { S, cartEst, cartLines, cats, isPicked, shownPicks } from '../state.js';
 import { CAT_ICON, UI, art, catIcon, catTitle, eff, isSale, sortP, unitLbl, waNum } from './ui.js';
 import { authSheet } from './layout.js';
 
@@ -51,32 +51,34 @@ export function catTiles(){
   const tiles = [['all', 'הכל', 'all', '#8bc34a'],
     ...cats().filter(c => live.some(p => p.cat === c)).map(c => [c, c, CAT_ICON[c] || catIcon(c), live.find(p => p.cat === c)?.color || '#8bc34a']),
     ...(live.some(isSale) ? [['sale', 'מבצעי השבוע', 'sale', '#f24b36']] : []),
-    ...(live.some(p => p.featured) ? [['top', 'המומלצים שלנו', 'top', '#ffc531']] : [])];
+    ...shownPicks().map(g => ['pick:' + g.id, g.title, 'top', '#ffc531'])];
   return tiles.map(([v, label, k, c]) => `<button class="cat ${S.cat === v && !S.q ? 'on' : ''}" data-act="cat" data-v="${esc(v)}"><span class="cat-i" style="--c:${esc(c)}">${art(k)}</span><span>${esc(label)}</span></button>`).join('');
 }
 export function sfBody(){
   const q = S.q.trim();
   let ps = S.products.filter(p => p.active !== false);
+  const picks = shownPicks(), group = S.cat.startsWith('pick:') ? picks.find(g => 'pick:' + g.id === S.cat) : null;
+  if (S.cat.startsWith('pick:') && !group) S.cat = 'all'; // the group's dates ended
   if (q || S.cat !== 'all') {
     if (q) ps = ps.filter(p => p.name.includes(q));
     else if (S.cat === 'sale') ps = ps.filter(isSale);
-    else if (S.cat === 'top') ps = ps.filter(p => p.featured);
+    else if (group) ps = group.items;
     else ps = ps.filter(p => p.cat === S.cat);
-    return `<div class="sec-h"><h2>${q ? `תוצאות עבור „${esc(q)}”` : esc(catTitle(S.cat))}</h2><span class="mut">${ps.length} מוצרים</span></div>
+    return `<div class="sec-h"><h2>${q ? `תוצאות עבור „${esc(q)}”` : esc(group ? group.title : catTitle(S.cat))}</h2><span class="mut">${ps.length} מוצרים</span></div>
     <div class="grid">${sortP(ps).map(pCard).join('') || '<p class="empty">לא נמצאו מוצרים. נסו מילה אחרת.</p>'}</div>`;
   }
-  const top = ps.filter(p => p.featured), sale = ps.filter(isSale);
-  return `${top.length ? psec('המומלצים שלנו', 'top', top, true) : ''}${sale.length ? psec('מבצעי השבוע', 'sale', sale, true) : ''}
+  const sale = ps.filter(isSale);
+  return `${picks.map(g => psec(g.title, 'pick:' + g.id, g.items, true)).join('')}${sale.length ? psec('מבצעי השבוע', 'sale', sale, true) : ''}
   ${cats().filter(c => ps.some(p => p.cat === c)).map(c => psec(c, c, ps.filter(p => p.cat === c))).join('')}`;
 }
-export const psec = (title, key, list, row) => `<section class="psec ${row ? 'hl-' + key : ''}"><div class="sec-h"><h2>${esc(title)}</h2>
+export const psec = (title, key, list, row) => `<section class="psec ${row ? (key === 'sale' ? 'hl-sale' : 'hl-top') : ''}"><div class="sec-h"><h2>${esc(title)}</h2>
   <button class="more" data-act="cat" data-v="${esc(key)}">לכל ${row ? 'המוצרים' : 'ה' + esc(title)} ←</button></div>
   <div class="${row ? 'hrow' : 'grid'}">${sortP(list).map(pCard).join('')}</div></section>`;
 
 export const stepper = (p, q) => `<div class="step"><button data-act="inc" data-id="${esc(p.id)}" aria-label="הוספת ${esc(p.name)}">+</button><span>${fmtQty(q, p.unit, p.note)}</span><button data-act="dec" data-id="${esc(p.id)}" aria-label="הפחתת ${esc(p.name)}">−</button></div>`;
 export function pCard(p){
   const q = S.cart[p.id] || 0, sale = isSale(p);
-  return `<article class="pc ${q ? 'in' : ''}"><div class="badges">${sale ? `<span class="b-sale">${esc(p.promo || 'מבצע')}</span>` : ''}${p.featured ? '<span class="b-top">מומלץ</span>' : ''}</div>
+  return `<article class="pc ${q ? 'in' : ''}"><div class="badges">${sale ? `<span class="b-sale">${esc(p.promo || 'מבצע')}</span>` : ''}${isPicked(p) ? '<span class="b-top">מומלץ</span>' : ''}</div>
   ${pic(p)}<h3>${esc(p.name)}</h3>
   <p class="pr">${money(eff(p))} <small>${unitLbl(p)}</small>${sale ? ` <s>${money(p.price)}</s>` : ''}</p>
   ${q ? stepper(p, q) : `<button class="btn add" data-act="inc" data-id="${esc(p.id)}">${UI.plus}הוספה לסל</button>`}</article>`;
@@ -90,8 +92,11 @@ export function cartSheet(){
   return `<div class="scrim" data-act="close"></div><section class="sheet drawer" role="dialog" aria-label="הסל שלך">
   <header><h2>הסל שלך <small>(${ls.length})</small></h2><button class="x" data-act="close" aria-label="סגירה">×</button></header>
   ${ls.length ? ls.map(({p, q}) => `<div class="line">${pic(p, 'pic sm')}<div><b>${esc(p.name)}</b><div class="mut">${money(eff(p))} ${unitLbl(p)}</div></div>${stepper(p, q)}<b class="lt">${money(q * eff(p))}</b></div>`).join('')
-    : `<div class="cempty"><span>${art('all')}</span><b>הסל עדיין ריק</b><p class="mut">מוסיפים מוצרים מהחנות, והם יופיעו כאן.</p><button class="btn pri" data-act="close">להתחיל לקנות</button></div>`}
-  ${ls.length ? `<p class="tot"><span>סכום משוער</span><b>${money(cartEst())}</b></p>
+    : `<div class="cempty"><span>${art('all')}</span><b>הסל עדיין ריק</b><p class="mut">מוסיפים מוצרים מהחנות, והם יופיעו כאן.</p></div>`}
+  ${ls.length ? `<div class="cart-clear">${S.confirm === 'emptyCart'
+      ? '<span class="mut">להוציא את כל המוצרים מהסל?</span><button class="btn acc" data-act="emptyCart">כן, לרוקן</button><button class="btn" data-act="keepCart">ביטול</button>'
+      : '<button class="btn ghost" data-act="askEmptyCart">ריקון הסל</button>'}</div>
+  <p class="tot"><span>סכום משוער</span><b>${money(cartEst())}</b></p>
   <p class="hint">המחיר הסופי נקבע בשקילה בזמן הליקוט. החיוב דרך מספר התקציב, לא באתר.</p>
   ${S.user ? `${dates.length ? `<label>מועד איסוף<select id="o-date">${dates.map(k => `<option value="${k}">${dLabel(k)}, ${esc(S.settings.pickupHours)}</option>`).join('')}</select></label>` : '<p class="err">אין כרגע מועד איסוף פתוח להזמנות</p>'}
     <label>מספר תקציב<input id="o-budget" inputmode="numeric" dir="ltr" value="${esc(S.profile?.budget || '')}"></label>

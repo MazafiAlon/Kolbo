@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { DEFAULT_SETTINGS, SEED_PRODUCTS } from './seed-data.js';
+import { DEFAULT_SETTINGS, SEED_PICKS, SEED_PRODUCTS } from './seed-data.js';
 import { migrate } from './migrations.js';
 
 
@@ -10,11 +10,14 @@ export const newId = prefix => prefix + Date.now().toString(36) + randomBytes(5)
 
 const productOut = r => ({
   id: r.id, name: r.name, cat: r.cat, unit: r.unit, price: r.price, note: r.note, color: r.color,
-  icon: r.icon, photo: r.photo, sale: r.sale ?? '', promo: r.promo, featured: !!r.featured, active: !!r.active
+  icon: r.icon, photo: r.photo, sale: r.sale ?? '', promo: r.promo, active: !!r.active
 });
 const orderOut = r => ({
   id: r.id, uid: r.uid, name: r.name, budget: r.budget, phone: r.phone, items: JSON.parse(r.items),
   est: r.est, pickup: r.pickup, note: r.note, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at
+});
+const pickOut = r => ({
+  id: r.id, title: r.title, products: JSON.parse(r.products), starts: r.starts ?? '', ends: r.ends ?? '', sort: r.sort
 });
 const userOut = r => r && ({ uid: r.uid, email: r.email, name: r.name, budget: r.budget, phone: r.phone, createdAt: r.created_at });
 
@@ -35,16 +38,25 @@ export function openDb(path) {
     db.exec('BEGIN'); depth++;
     try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } finally { depth--; }
   };
-  const putProduct = q(`INSERT INTO products (id,name,cat,unit,price,note,color,icon,photo,sale,promo,featured,active)
-    VALUES (:id,:name,:cat,:unit,:price,:note,:color,:icon,:photo,:sale,:promo,:featured,:active)
+  const putProduct = q(`INSERT INTO products (id,name,cat,unit,price,note,color,icon,photo,sale,promo,active)
+    VALUES (:id,:name,:cat,:unit,:price,:note,:color,:icon,:photo,:sale,:promo,:active)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name, cat=excluded.cat, unit=excluded.unit, price=excluded.price,
       note=excluded.note, color=excluded.color, icon=excluded.icon, photo=excluded.photo, sale=excluded.sale,
-      promo=excluded.promo, featured=excluded.featured, active=excluded.active`);
+      promo=excluded.promo, active=excluded.active`);
   const productRow = p => ({
     id: p.id, name: p.name, cat: p.cat, unit: p.unit, price: p.price, note: p.note || '', color: p.color || '',
     icon: p.icon || '', photo: p.photo || '', sale: p.sale === '' || p.sale == null ? null : p.sale,
-    promo: p.promo || '', featured: p.featured ? 1 : 0, active: p.active === false ? 0 : 1
+    promo: p.promo || '', active: p.active === false ? 0 : 1
   });
+
+  function savePick(g) {
+    const id = g.id || newId('pk');
+    q(`INSERT INTO picks (id,title,products,starts,ends,sort,created_at) VALUES (?,?,?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET title=excluded.title, products=excluded.products, starts=excluded.starts,
+         ends=excluded.ends, sort=excluded.sort`)
+      .run(id, g.title, JSON.stringify(g.products || []), g.starts || null, g.ends || null, g.sort || 0, Date.now());
+    return id;
+  }
 
   return {
     raw: db,
@@ -117,8 +129,22 @@ export function openDb(path) {
       putProduct.run(productRow({ ...p, id }));
       return id;
     },
-    deleteProduct: id => q('DELETE FROM products WHERE id = ?').run(id),
-    seedProducts: () => tx(() => SEED_PRODUCTS.forEach(p => putProduct.run(productRow(p)))),
+    deleteProduct: id => tx(() => {
+      q('DELETE FROM products WHERE id = ?').run(id);
+      // and take it out of every recommendation group
+      q(`UPDATE picks SET products = (SELECT json_group_array(j.value) FROM json_each(picks.products) j WHERE j.value <> ?1)
+         WHERE EXISTS (SELECT 1 FROM json_each(picks.products) WHERE value = ?1)`).run(id);
+    }),
+    seedProducts: () => tx(() => {
+      SEED_PRODUCTS.forEach(p => putProduct.run(productRow(p)));
+      if (!q('SELECT 1 FROM picks LIMIT 1').get()) SEED_PICKS.forEach(g => savePick(g));
+    }),
+
+    /* ---------- recommendation groups (המומלצים) ---------- */
+    picks: () => q('SELECT * FROM picks ORDER BY sort, created_at').all().map(pickOut),
+    pick: id => { const r = q('SELECT * FROM picks WHERE id = ?').get(id); return r ? pickOut(r) : null; },
+    savePick: g => savePick(g),
+    deletePick: id => q('DELETE FROM picks WHERE id = ?').run(id),
 
     /* ---------- settings ---------- */
     settings() {
